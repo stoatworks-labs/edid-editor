@@ -92,6 +92,21 @@ only over a fixed-rate link. That's just how DSC works.
 
 ---
 
+## Analog Way compatibility mode
+
+Set **Compatibility** to *Analog Way* when an EDID from this tool is refused where one from
+Analog Way's EDID Editor works. The EDID is then built the way the AW editor builds it:
+
+- A custom mode is **CVT reduced blanking v1**, not v2.
+- **HDMI** gets EDID 1.3, wide range limits, and a CTA-861 block every time, with audio
+  and both HDMI vendor blocks.
+- **DisplayPort** (pick it under **Plug**) gets EDID 1.4 and a CTA block with the audio only.
+
+A mode that needs HDMI 2.1 (DSC, variable refresh, or 4K above 60) is built the ordinary way,
+and the notes say so.
+
+---
+
 ## Import
 
 Open a `.bin`, or paste a hex dump from anywhere: `xrandr`, `edid-decode`, `xxd`, a C header, a

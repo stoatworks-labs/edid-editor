@@ -15,7 +15,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { DEFAULT_REQUEST, buildEdid, solveTiming, vicFor, type SimpleRequest } from '../lib/build.ts'
+import { DEFAULT_REQUEST, buildEdid, solveTiming, vicFor, type CompatProfile, type Plug, type SimpleRequest } from '../lib/build.ts'
 import { DEVICE_LIST } from '../lib/capability/devices.ts'
 import { evaluateAll, unsupportedReason, type DeviceVerdict, type Status } from '../lib/capability/evaluate.ts'
 import type { Device } from '../lib/capability/types.ts'
@@ -216,6 +216,8 @@ export interface ModeArgs {
   standard?: TimingStandard
   interlaced?: boolean
   fractional?: boolean
+  compat?: CompatProfile
+  plug?: Plug
 }
 
 /** A mode asked for by resolution and rate, as simple mode's form states one. */
@@ -229,6 +231,8 @@ function request(m: ModeArgs, name: string, signal: SignalOptions): SimpleReques
     standard: m.standard ?? DEFAULT_REQUEST.standard,
     interlaced: m.interlaced ?? false,
     fractional: m.fractional ?? false,
+    compat: m.compat ?? DEFAULT_REQUEST.compat,
+    plug: m.plug ?? DEFAULT_REQUEST.plug,
     signal,
   }
 }

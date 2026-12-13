@@ -8,6 +8,8 @@ import { gtf } from './timing/gtf.ts'
 import { CTA_TIMINGS } from './timing/cta.ts'
 import { DMT_TIMINGS } from './timing/dmt.ts'
 import type { Timing, TimingStandard } from './timing/types.ts'
+import type { Plug } from './compat/analog-way.ts'
+import { analogWayBlocker, analogWayEdid } from './compat/analog-way.ts'
 import { frameHeight, hFreq, hTotal, timingLabel, vFreq } from './timing/types.ts'
 
 export interface SimpleRequest {
@@ -28,7 +30,28 @@ export interface SimpleRequest {
    */
   productCode: number
   serialNumber: number
+  /**
+   * Whose habits the EDID follows. 'analog-way' builds it the way Analog Way's
+   * EDID Editor does (see compat/analog-way.ts): CVT-RB v1 rather than v2 for
+   * a custom mode, and the CTA block with HDMI audio and vendor blocks always.
+   */
+  compat: CompatProfile
+  /** The connector the EDID is for. Only the Analog Way profile reads it. */
+  plug: Plug
 }
+
+export type CompatProfile = 'none' | 'analog-way'
+export type { Plug }
+
+export const COMPAT_PROFILES: { value: CompatProfile; label: string }[] = [
+  { value: 'none', label: 'None — this tool’s own choices' },
+  { value: 'analog-way', label: 'Analog Way — as the AW EDID Editor builds it' },
+]
+
+export const PLUGS: { value: Plug; label: string }[] = [
+  { value: 'hdmi', label: 'HDMI' },
+  { value: 'displayport', label: 'DisplayPort' },
+]
 
 /** What simple mode opens on, and what Reset goes back to. */
 export const DEFAULT_REQUEST: SimpleRequest = {
@@ -43,6 +66,8 @@ export const DEFAULT_REQUEST: SimpleRequest = {
   // blankEdid's, so a build that leaves them alone is the bytes it always was.
   productCode: 0x0001,
   serialNumber: 1,
+  compat: 'none',
+  plug: 'hdmi',
 }
 
 /**
@@ -51,7 +76,7 @@ export const DEFAULT_REQUEST: SimpleRequest = {
  * DMT, then CVT-RB v2.
  */
 export const TIMING_STANDARDS: { value: TimingStandard; label: string }[] = [
-  { value: 'manual', label: 'Auto — CTA VIC, then DMT, then CVT-RB v2' },
+  { value: 'manual', label: 'Auto — CTA VIC, then DMT, then CVT-RB (v1 for Analog Way, else v2)' },
   { value: 'cta', label: 'CTA-861 VIC (broadcast rasters)' },
   { value: 'dmt', label: 'VESA DMT' },
   { value: 'cvt-rb2', label: 'CVT reduced blanking v2 (cheapest)' },
@@ -97,7 +122,24 @@ function matchesRate(entryRate: number, wanted: number): boolean {
 export function solveTiming(req: SimpleRequest): { timing: Timing; standard: TimingStandard; vic?: number; notes: string[] } {
   const notes: string[] = []
   const { hActive, vActive, refreshHz, interlaced, standard } = req
+  // The automatic fallback. The AW editor never makes RB v2: a custom mode
+  // there is RB v1, and RB v2's 80 px of blanking is what a source or receiver
+  // is likeliest to refuse.
+  const aw = req.compat === 'analog-way'
+  const fallback = aw ? cvtRb : cvtRb2
+  const fallbackName: TimingStandard = aw ? 'cvt-rb' : 'cvt-rb2'
+  const fallbackLabel = aw ? 'CVT reduced blanking v1' : 'CVT reduced blanking v2'
 
+  // The AW editor states a CVT mode's clock as the raster times the rate, to
+  // the 10 kHz a descriptor holds, where CVT proper rounds it DOWN to a 250 kHz
+  // step: 3840x1080@50 RB is 221.20 MHz there (exactly 50 Hz), 221.00 here
+  // (49.95 Hz). Compatibility means the same bytes, so it gets the exact clock,
+  // truncated to 10 kHz as AW does it (2560x1440@50 CVT: 256.4352 -> 256.43).
+  const exact = (t: Timing): Timing => {
+    if (req.compat !== 'analog-way') return t
+    const clock = Math.floor((t.pixelClockHz * (refreshHz / vFreq(t))) / 1e4 + 1e-6) * 1e4
+    return { ...t, pixelClockHz: clock }
+  }
   const applyFraction = (t: Timing): Timing =>
     req.fractional ? { ...t, pixelClockHz: (t.pixelClockHz * 1000) / 1001 } : t
 
@@ -119,10 +161,10 @@ export function solveTiming(req: SimpleRequest): { timing: Timing; standard: Tim
     }
     if (standard === 'cta') {
       notes.push(
-        `${hActive}x${vActive}@${refreshHz} is not a CTA-861 VIC. Fell back to CVT reduced blanking v2; ` +
+        `${hActive}x${vActive}@${refreshHz} is not a CTA-861 VIC. Fell back to ${fallbackLabel}; ` +
           'a consumer HDMI source may ignore it, because many only act on VICs.',
       )
-      return { timing: applyFraction(cvtRb2(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt-rb2', notes }
+      return { timing: applyFraction(exact(fallback(hActive, vActive, { refreshHz, interlaced }))), standard: fallbackName, notes }
     }
   }
 
@@ -139,22 +181,32 @@ export function solveTiming(req: SimpleRequest): { timing: Timing; standard: Tim
           ? 'DMT has no interlaced modes. Fell back to CVT.'
           : `${hActive}x${vActive}@${refreshHz} is not in the DMT table. Fell back to CVT.`,
       )
-      return { timing: applyFraction(cvt(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt', notes }
+      return { timing: applyFraction(exact(cvt(hActive, vActive, { refreshHz, interlaced }))), standard: 'cvt', notes }
     }
   }
 
   switch (standard) {
     case 'cvt':
-      return { timing: applyFraction(cvt(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt', notes }
+      return { timing: applyFraction(exact(cvt(hActive, vActive, { refreshHz, interlaced }))), standard: 'cvt', notes }
     case 'cvt-rb':
-      return { timing: applyFraction(cvtRb(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt-rb', notes }
+      return { timing: applyFraction(exact(cvtRb(hActive, vActive, { refreshHz, interlaced }))), standard: 'cvt-rb', notes }
     case 'cvt-rb2':
+      if (aw) {
+        notes.push(
+          'CVT reduced blanking v2 was asked for by name, so it is what went out — but the AW editor never makes it, ' +
+            'and its 80 px of horizontal blanking is what sources and receivers most often refuse.',
+        )
+      }
       return { timing: applyFraction(cvtRb2(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt-rb2', notes }
     case 'gtf':
       return { timing: applyFraction(gtf(hActive, vActive, { refreshHz, interlaced })), standard: 'gtf', notes }
     default:
-      notes.push('No standard timing matched; used CVT reduced blanking v2 as the cheapest legal raster.')
-      return { timing: applyFraction(cvtRb2(hActive, vActive, { refreshHz, interlaced })), standard: 'cvt-rb2', notes }
+      notes.push(
+        aw
+          ? 'No standard timing matched; used CVT reduced blanking v1, as the AW editor does for a custom format.'
+          : 'No standard timing matched; used CVT reduced blanking v2 as the cheapest legal raster.',
+      )
+      return { timing: applyFraction(exact(fallback(hActive, vActive, { refreshHz, interlaced }))), standard: fallbackName, notes }
   }
 }
 
@@ -186,6 +238,8 @@ export function buildEdid(req: SimpleRequest): BuildResult {
     fractional: req.fractional,
     productCode: req.productCode,
     serialNumber: req.serialNumber,
+    compat: req.compat,
+    plug: req.plug,
     notes,
   })
 }
@@ -201,6 +255,9 @@ export interface TimingEdidOptions {
   /** blankEdid's 0x0001 and 1 when left out. See `SimpleRequest`. */
   productCode?: number
   serialNumber?: number
+  /** 'none' when left out. See `SimpleRequest`. */
+  compat?: CompatProfile
+  plug?: Plug
   notes?: string[]
 }
 
@@ -250,6 +307,23 @@ export function edidAroundTiming(timing: Timing, opts: TimingEdidOptions): Build
   const e = blankEdid()
   e.productCode = idField('product code', opts.productCode, 0xffff, e.productCode, notes)
   e.serialNumber = idField('serial number', opts.serialNumber, 0xffffffff, e.serialNumber, notes)
+
+  if (opts.compat === 'analog-way') {
+    const plug = opts.plug ?? 'hdmi'
+    const aw = analogWayEdid(timing, {
+      name: opts.name || timingLabel(timing),
+      signal: opts.signal,
+      plug,
+      vic,
+      productCode: e.productCode,
+      serialNumber: e.serialNumber,
+    })
+    if (aw) return { edid: aw.edid, timing, resolvedStandard: standard, vic, notes: [...notes, ...aw.notes] }
+    notes.push(
+      `Not built the Analog Way way: ${analogWayBlocker(timing, opts.signal, plug)}. ` +
+        'Built with this tool’s own choices instead.',
+    )
+  }
 
   const rate = vFreq(timing)
   const lineKHz = hFreq(timing) / 1000

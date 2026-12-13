@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { SimpleRequest } from '../lib/build.ts'
-import { TIMING_STANDARDS } from '../lib/build.ts'
+import { COMPAT_PROFILES, PLUGS, TIMING_STANDARDS } from '../lib/build.ts'
 import type { ColorFormat, SignalOptions } from '../lib/link.ts'
 import { Check, Num, Panel, Pick, Text } from './ui.tsx'
 
@@ -110,6 +110,21 @@ export function SimpleMode({
               onChange={(fractional) => set({ fractional })}
             />
           </div>
+        </div>
+
+        <div className="grid c2" style={{ marginTop: 10 }}>
+          <Pick
+            label="Compatibility"
+            hint="build it the way another vendor's editor does"
+            value={req.compat}
+            options={COMPAT_PROFILES}
+            onChange={(compat) => set({ compat })}
+          />
+          {req.compat === 'analog-way' ? (
+            <Pick label="Plug" hint="the input it is for" value={req.plug} options={PLUGS} onChange={(plug) => set({ plug })} />
+          ) : (
+            <div />
+          )}
         </div>
 
         <div className="grid c2" style={{ marginTop: 10 }}>

@@ -22,6 +22,8 @@ const req = (o: Partial<SimpleRequest> = {}): SimpleRequest => ({
   signal: { ...DEFAULT_SIGNAL },
   productCode: 1,
   serialNumber: 1,
+  compat: 'none',
+  plug: 'hdmi',
   ...o,
 })
 

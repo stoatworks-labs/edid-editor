@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { TIMING_STANDARDS } from '../lib/build.ts'
+import { COMPAT_PROFILES, PLUGS, TIMING_STANDARDS } from '../lib/build.ts'
 import { BYTE_FORMATS } from '../lib/hexdump.ts'
 import { DEFAULT_MOSAIC, type MosaicRequest } from '../lib/mosaic.ts'
 import type { SignalOptions } from '../lib/link.ts'
@@ -67,6 +67,19 @@ const MODE: Record<string, JsonSchema> = {
   standard: STANDARD,
   interlaced: { type: 'boolean', description: 'Default false.' },
   fractional: { type: 'boolean', description: 'The 1000/1001 rate: 59.94 rather than 60. Default false.' },
+  compat: {
+    type: 'string',
+    enum: COMPAT_PROFILES.map((p) => p.value),
+    description:
+      `Whose habits the EDID follows: ${COMPAT_PROFILES.map((p) => `${p.value} = ${p.label}`).join('; ')}. ` +
+      'analog-way times a non-VIC mode as CVT-RB v1 rather than v2 and always adds the CTA block with audio and the HDMI vendor blocks, ' +
+      'as the AW EDID Editor does; use it when an EDID from this tool is refused where an AW-made one works. Default none.',
+  },
+  plug: {
+    type: 'string',
+    enum: PLUGS.map((p) => p.value),
+    description: 'The connector the EDID is for. Only the analog-way profile reads it: HDMI is EDID 1.3 with the HDMI blocks, DisplayPort EDID 1.4 with audio only. Default hdmi.',
+  },
 }
 
 const MODE_OBJECT: JsonSchema = {

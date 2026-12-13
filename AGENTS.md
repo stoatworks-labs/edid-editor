@@ -33,6 +33,9 @@ src/lib/capability/
   devices.ts       THE DATA. Citations are mandatory; see the rules in-file.
   evaluate.ts      the support matrix engine
 src/lib/build.ts   simple mode: resolution + rate -> a whole EDID
+src/lib/compat/analog-way.ts
+                   the Analog Way compatibility profile: an EDID shaped as the
+                   AW EDID Editor shapes one; fixtures in __tests__/fixtures/analog-way
 src/lib/mosaic.ts  mosaic mode: canvas + grid -> one tiled EDID per plug,
                    a reference builder's bytes exactly (see below)
 src/lib/zip.ts     stored zip for the mosaic download
@@ -101,6 +104,14 @@ src/mcp/           the MCP server: the page's modes and panels as tools, over
 ## Verified vs assumed
 
 **Verified against an independent reference:**
+
+- Analog Way compatibility mode against six EDIDs written by the AW EDID
+  Editor v3.0.20 (2026-12-13, `__tests__/analog-way.test.ts`): identical
+  detailed timings (CVT-RB v1 and CVT, AW's untruncated clock), EDID version,
+  feature byte, range limits and CTA blocks, with the deviations listed in
+  `compat/analog-way.ts`. One of them, `hdmi_3840x1080_50_rb_field.bin`, is
+  the AW-made EDID that worked on site; this mode's own output has not been
+  on hardware.
 
 - CVT, CVT-RB v1 and GTF reproduce published VESA DMT entries exactly
   (1920x1200 @60 = 193.25 MHz on 2592x1245; RB = 154.00 on 2080x1235;

@@ -100,6 +100,34 @@ change which interface version is required, and they get written into the EDID
 DSC on correctly makes every HDMI 2.0 and earlier input say no, because DSC
 travels only over a fixed-rate link.
 
+## Analog Way compatibility mode
+
+The **Compatibility** setting in simple mode builds the EDID the way Analog Way's
+own EDID Editor does. Use it when an EDID from this tool is refused where one from the
+AW editor works. That happened with a 3840x1080@50 EDID: the default build timed it
+as CVT reduced blanking v2 and, because the mode is not a VIC, added no CTA-861
+extension. The AW editor's build of the same mode worked on site.
+
+What changes:
+
+- A mode that is not a VIC is timed as **CVT-RB v1** (160 px of horizontal
+  blanking), never RB v2 (80 px, which many sources and receivers will not
+  generate or lock to). Its clock is the raster times the rate, so 50 Hz is
+  50.000 Hz, as the AW editor states it.
+- **HDMI** is EDID 1.3 with a CTA-861 block every time: basic audio, 2-channel
+  LPCM, an HDMI VSDB and an HDMI Forum VSDB with SCDC. Range limits are AW's
+  fixed 23-240 Hz, 15-255 kHz.
+- **DisplayPort** is EDID 1.4 with the DisplayPort interface, and a CTA block
+  carrying only the audio.
+
+The mode was matched field by field against six EDIDs the AW EDID Editor v3.0.20
+wrote, which are in `src/lib/__tests__/fixtures/analog-way/`. Where the AW editor
+writes an invalid value, this writes the valid one, and `src/lib/compat/analog-way.ts`
+lists each case: random stereo bits, a range clock rounded below the mode, TMDS
+rates outside their fields. A mode that needs FRL (DSC, VRR or more than 600 MHz of
+TMDS) is beyond anything the AW editor makes; it is built the ordinary way, with a
+note saying so. **An EDID from this mode has not yet been loaded into hardware.**
+
 ## Import
 
 Open a `.bin`, or paste a hex dump from anywhere: `xrandr`, `edid-decode`,
